@@ -110,24 +110,37 @@ def gen_req_id():
 
 
 def save_req(req: Request):
-    req.insert()
+    local_ok = req.insert()
+
     for attempt in req.attempts.values():
-        attempt.insert()
+        if not attempt.insert():
+            local_ok = False
+        
         for response in attempt.responses.values():
-            response.insert()
+            if not response.insert():
+                local_ok = False
 
     # save locally
     # if simulation is active (like mininet), create different CSV files for
     # different hosts (add IP address to file name)
     _suffix = '.' + MY_IP
-    Request.as_csv(orders=('hreq_at',), _suffix=_suffix)
-    Attempt.as_csv(orders=('hreq_at',), _suffix=_suffix)
-    Response.as_csv(orders=('timestamp',), _suffix=_suffix)
+    csv_ok = True
+    
+    for cls in (Request, Attempt, Response):
+        order = 'timestamp' if cls is Response else 'hreq_at'
+        if not cls.as_csv(orders=(order,), _suffix=_suffix):
+            csv_ok = False
+
+    if not local_ok:
+        console.error('Request info could not be fully saved locally.')
+        file.error('Request info could not be fully saved locally.')
+
+    if not csv_ok:
+        console.error('Request CSV export failed.')
+        file.error('Request CSV export failed.')
 
     #  send request to server (for logging)
     sent, *code = add_request(req)
     if not sent:
-        console.error('Request info failed to send to server for logging %s. '
-                      'Only saved locally.', str(code))
-        file.error('Request info failed to send to server for logging %s. '
-                   'Only saved locally.', str(code))
+        console.error('Request info failed to send to server :%s', str(code))
+        file.error('Request info failed to send to server: %s', str(code))
