@@ -322,7 +322,6 @@ def _execute():
 
         try:    
             cursor = Connection().execute(sql, params)
-
             if sql[0:6] == 'select':
                 _rows[event] = cursor.fetchall()
 
@@ -340,9 +339,6 @@ def _execute():
                 file.exception('Database rollback failed')
         finally:
             event.set()        
-
-
-
 Thread(target=_execute, daemon=True).start()
 
 
