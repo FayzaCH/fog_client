@@ -121,8 +121,8 @@ def save_req(req: Request):
                 local_ok = False
 
     if not local_ok:
-        console.error('Request info cold not be fully saved locally')
-        file.error('Request info cold not be fully saved locally')
+        console.error('Request info could not be fully saved locally')
+        file.error('Request info could not be fully saved locally')
 
     # save locally
     # if simulation is active (like mininet), create different CSV files for
