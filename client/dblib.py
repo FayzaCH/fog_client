@@ -61,6 +61,7 @@ _tables = {
 # queue managing db operations from multiple threads
 _queue = Queue()
 _rows = {}
+_errors = {}
 
 
 # ====================
@@ -96,6 +97,9 @@ def insert(obj: Model):
         ))
 
         event.wait()
+        error = _errors.pop(event, None)
+        if error is not None:
+            raise error
         return True
 
     except Exception as e:
@@ -131,6 +135,9 @@ def update(obj: Model, _id: tuple = ('id',)):
         ))
 
         event.wait()
+        error = _errors.pop(event, None)
+        if error is not None:
+            raise error
         return True
 
     except Exception as e:
@@ -170,11 +177,14 @@ def select(cls, fields: tuple = ('*',), groups: tuple = None,
         ))
 
         event.wait()
+        error = _errors.pop(event, None)
+        if error is not None:
+            raise error
 
-        global _rows
+        rows = _rows.pop(event)
         if as_obj:
-            return _convert(_rows[event], cls)
-        return _rows[event]
+            return _convert(rows, cls)
+        return rows
 
     except Exception as e:
         console.error('%s %s', e.__class__.__name__, str(e))
@@ -218,11 +228,14 @@ def select_page(cls, page: int, page_size: int, fields: tuple = ('*',),
         ))
 
         event.wait()
+        error = _errors.pop(event, None)
+        if error is not None:
+            raise error
 
-        global _rows
+        rows = _rows.pop(event)
         if as_obj:
-            return _convert(_rows[event], cls)
-        return _rows[event]
+            return _convert(rows, cls)
+        return rows
 
     except Exception as e:
         console.error('%s %s', e.__class__.__name__, str(e))
@@ -303,19 +316,31 @@ class Connection:
 def _execute():
     global _queue
     global _rows
+
     while True:
-        try:
-            sql, params, event = _queue.get()
+        sql, params, event = _queue.get()
+
+        try:    
             cursor = Connection().execute(sql, params)
+
             if sql[0:6] == 'select':
                 _rows[event] = cursor.fetchall()
-            event.set()
+
             if sql[0:6] != 'select' and _queue.empty():
                 cursor.connection.commit()
 
         except Exception as e:
+            _errors[event] = e
             console.error('%s %s', e.__class__.__name__, str(e))
             file.exception(e.__class__.__name__)
+            try:
+                Connection().rollback()
+            except Exception as rollback_error:
+                console.error('%s %s', rollback_error.__class__.__name__, str(rollback_error))
+                file.exception('Database rollback failed')
+        finally:
+            event.set()        
+
 
 
 Thread(target=_execute, daemon=True).start()
