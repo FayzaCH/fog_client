@@ -110,11 +110,19 @@ def gen_req_id():
 
 
 def save_req(req: Request):
-    req.insert()
+    local_ok = req.insert()
+
     for attempt in req.attempts.values():
-        attempt.insert()
+        if not attempt.insert():
+            local_ok = False
+
         for response in attempt.responses.values():
-            response.insert()
+            if not response.insert():
+                local_ok = False
+
+    if not local_ok:
+        console.error('Request info cold not be fully saved locally')
+        file.error('Request info cold not be fully saved locally')
 
     # save locally
     # if simulation is active (like mininet), create different CSV files for
