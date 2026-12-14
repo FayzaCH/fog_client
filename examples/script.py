@@ -1,5 +1,5 @@
 from os import getenv
-from threading import Thread
+from threading import Lock, Thread
 from time import sleep
 from logging import INFO, WARNING
 
@@ -119,10 +119,21 @@ DATA = _data.encode()
 from client.protocol import send_request
 from client.iperf2 import iperf2_server, iperf2_kill
 
+failures = 0
+failure_lock = Lock()
 
 def _send_request(index: int, cos_id: int, data: bytes):
-    print('%d-' % index, send_request(cos_id=cos_id, data=data))
-
+    global failures
+    try:
+        result = send_request(cos_id=cos_id, data=data)
+    except Exception:
+        console.exception('Request %d failed', index)
+        file.exception('Request %d failed', index)
+        result = None
+    print('%d-' % index, result)
+    if result is None:
+        with failure_lock:
+            failures += 1
 
 def _send_requests():
     total = TOTAL
@@ -163,4 +174,4 @@ for thread in main_threads:
     thread.join()
 
 iperf2_kill()
-os._exit(1)
+os._exit(1 if failures else 0)
